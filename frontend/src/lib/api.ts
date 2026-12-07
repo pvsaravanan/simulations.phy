@@ -27,7 +27,7 @@ export const api = {
   laws: () => req<LawEntry[]>('/api/laws'),
   solve: (text: string, signal?: AbortSignal) =>
     req<Result>('/api/solve', { method: 'POST', body: JSON.stringify({ text }), signal }),
-  rerun: (text: string, scene: Scene, edits: Record<string, number>, parser: Result['parser'], signal?: AbortSignal) =>
-    req<Result>('/api/rerun', { method: 'POST', body: JSON.stringify({ text, scene, edits, parser }), signal }),
+  rerun: (text: string, scene: Scene, edits: Record<string, number>, parser: Result['parser'], signal?: AbortSignal, preview = false) =>
+    req<Result>('/api/rerun', { method: 'POST', body: JSON.stringify({ text, scene, edits, parser, preview }), signal }),
   logs: (limit = 50) => req<{ stats: any; requests: any[] }>(`/api/logs?limit=${limit}`),
 }

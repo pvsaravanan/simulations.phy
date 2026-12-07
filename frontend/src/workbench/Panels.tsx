@@ -3,6 +3,7 @@ import { Ban, ChevronDown, ChevronRight, CircleCheck, CircleMinus, CircleX, Rota
 import { BTN_BASE, BTN_OUTLINE, cx } from '../components/ui'
 import { LABEL_STYLE, displayValue, fmt, sym, toSI, unitText } from '../lib/format'
 import type { Gate, Inspector, Known, Label, Result } from '../lib/types'
+import { useTweened } from '../lib/useTweened'
 
 // ----------------------------------------------------------------------------- label badge
 
@@ -30,6 +31,11 @@ export function ResultCard({ result, rerunning }: { result: Result; rerunning: b
   const a = result.answer
   const unit = a ? unitText(a.unit) : ''
   const target = result.inspector.target
+  // numbers count smoothly to their new values when a slider changes them
+  const shown = useTweened(a?.value ?? 0)
+  const shownSim = useTweened(a?.sim_value ?? 0)
+  const display = a ? (Math.abs(shown - a.value) < 1e-12 ? a.display : fmt(shown)) : ''
+  const simDisplay = a?.sim_value == null ? a?.sim_display ?? '—' : Math.abs(shownSim - a.sim_value) < 1e-12 ? a.sim_display : fmt(shownSim)
   return (
     <div className="border-2 border-black p-5 bg-white" aria-live="polite">
       <div className="flex flex-wrap items-center gap-3 mb-3">
@@ -41,7 +47,7 @@ export function ResultCard({ result, rerunning }: { result: Result; rerunning: b
       </div>
       {a && result.label !== 'inconsistent' && (
         <p className="text-4xl font-bold text-black mb-2">
-          {sym(a.symbol)} = {a.display}
+          {sym(a.symbol)} = {display}
           {unit && <span className="text-2xl"> {unit}</span>}
         </p>
       )}
@@ -50,13 +56,13 @@ export function ResultCard({ result, rerunning }: { result: Result; rerunning: b
           <div className="border-2 border-black p-3">
             <p className="text-xs text-gray-600">Solver (laws the model chose)</p>
             <p className="text-2xl font-bold">
-              {sym(a.symbol)} = {a.display} {unit}
+              {sym(a.symbol)} = {display} {unit}
             </p>
           </div>
           <div className="border-2 border-black p-3">
             <p className="text-xs text-gray-600">Simulator (scene alone)</p>
             <p className="text-2xl font-bold">
-              {sym(a.symbol)} = {a.sim_display ?? '—'} {unit}
+              {sym(a.symbol)} = {simDisplay} {unit}
             </p>
           </div>
         </div>

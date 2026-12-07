@@ -2,6 +2,8 @@ import { CircleCheck, Pause, Play, RefreshCw, RotateCcw, TriangleAlert } from 'l
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BTN_BASE, BTN_OUTLINE, cx } from '../components/ui'
 import { fmt, sym, unitText } from '../lib/format'
+import { Morph } from '../lib/morph'
+import { useTweened } from '../lib/useTweened'
 import type { LawEntry } from '../lib/types'
 import { Clock } from '../workbench/clock'
 import { toSIParams } from './demos'
@@ -48,14 +50,21 @@ export default function LawLab({ law, demo }: { law: LawEntry; demo: Demo }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const timeRef = useRef<HTMLSpanElement>(null)
   const sizeRef = useRef({ w: 800, h: 420 })
-  const stateRef = useRef({ demo, p, run })
+  // on-screen picture eases toward the latest run (dragging a slider animates the change)
+  const [runMorph] = useState(() => new Morph(run))
+  const [pMorph] = useState(() => new Morph(p))
+  const prevDur = useRef(0)
 
   useEffect(() => {
-    stateRef.current = { demo, p, run }
+    runMorph.set(run)
+    pMorph.set(p)
+    // a finished run stays finished (showing the new end state); a playing one carries on
+    const wasAtEnd = !clock.playing && Math.abs(clock.t - prevDur.current) < 1e-6
     clock.duration = run.duration
     clock.loop = !!run.loop
-    clock.reset()
-  }, [clock, demo, p, run])
+    if (wasAtEnd || clock.t > run.duration) clock.t = run.duration
+    prevDur.current = run.duration
+  }, [clock, p, run, runMorph, pMorph])
 
   useEffect(() => clock.subscribe(() => force((n) => n + 1)), [clock])
 
@@ -88,16 +97,17 @@ export default function LawLab({ law, demo }: { law: LawEntry; demo: Demo }) {
         const { w, h } = sizeRef.current
         const dpr = cv.width / w
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-        const s = stateRef.current
-        drawLab({ ctx, w, h, demo: s.demo, p: s.p, run: s.run, t: clock.t, wall: clock.wall })
+        drawLab({ ctx, w, h, demo, p: pMorph.get(now), run: runMorph.get(now), t: clock.t, wall: clock.wall })
       }
       if (timeRef.current) timeRef.current.textContent = `${clock.t.toFixed(2)} / ${clock.duration.toFixed(2)} s`
       raf = requestAnimationFrame(frame)
     }
     raf = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(raf)
-  }, [clock])
+  }, [clock, demo, pMorph, runMorph])
 
+  const shownPred = useTweened(Number.isFinite(predicted) ? predicted : 0)
+  const shownMeas = useTweened(run.measured ?? 0)
   const unit = unitText(demo.target.unit)
   const show = (v: number) => `${fmt(v)}${unit ? ' ' + unit : ''}`
   const targetName = demo.target.sym.split(' ').map((s) => sym(s)).join(' ')
@@ -152,14 +162,14 @@ export default function LawLab({ law, demo }: { law: LawEntry; demo: Demo }) {
         <div className="border-2 border-black p-3 bg-white">
           <p className="text-xs text-gray-600">Law predicts</p>
           <p className="text-xl font-bold text-black font-comic">
-            {targetName} = {Number.isFinite(predicted) ? show(predicted) : '—'}
+            {targetName} = {Number.isFinite(predicted) ? show(shownPred) : '—'}
           </p>
           <p className="text-xs text-gray-700">{demo.target.label}</p>
         </div>
         <div className="border-2 border-black p-3 bg-white">
           <p className="text-xs text-gray-600">Simulation measured</p>
           <p className="text-xl font-bold text-black font-comic">
-            {targetName} = {run.measured === null ? '—' : show(run.measured)}
+            {targetName} = {run.measured === null ? '—' : show(shownMeas)}
           </p>
           <p className="text-xs text-gray-700">from the motion, without the formula</p>
         </div>

@@ -38,7 +38,7 @@ export function frameAt(run: Run, t: number): Record<string, number> {
   return out
 }
 
-const u = (v: number, unit: string, d = 3) => `${fmt(v, d)}${unit ? ' ' + unit : ''}`
+const u = (v: number, unit: string, d = 3) => `${fmt(Math.abs(v) < 1e-9 ? 0 : v, d)}${unit ? ' ' + unit : ''}`
 
 // ------------------------------------------------------------------ track
 

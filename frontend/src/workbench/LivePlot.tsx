@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Morph } from '../lib/morph'
 import { fmt } from '../lib/format'
 import type { Simulation } from '../lib/types'
 import type { Clock } from './clock'
@@ -15,6 +16,8 @@ export default function LivePlot({ sim, clock, family }: { sim: Simulation; cloc
   const wrapRef = useRef<HTMLDivElement>(null)
   const series = sim.series.find((s) => s.key === key) ?? sim.series[0]
   const isBars = family === 'dc_circuit'
+  const [morph] = useState(() => new Morph(sim))
+  useEffect(() => morph.set(sim), [sim, morph])
 
   useEffect(() => {
     if (!sim.series.some((s) => s.key === key)) setKey(sim.series[0]?.key ?? '')
@@ -42,6 +45,7 @@ export default function LivePlot({ sim, clock, family }: { sim: Simulation; cloc
 
     const m = { l: 64, r: 16, t: isBars ? 30 : 14, b: 34 }
     const drawBars = () => {
+      const sim = morph.get()
       ctx.fillStyle = '#fff'
       ctx.fillRect(0, 0, w, h)
       const items = sim.series.map((s) => ({ label: s.key.replace(/^I_/, ''), v: Math.abs(sim.trajectory[s.key]?.[0] ?? 0) }))
@@ -75,6 +79,7 @@ export default function LivePlot({ sim, clock, family }: { sim: Simulation; cloc
     }
 
     const drawLine = () => {
+      const sim = morph.get()
       const ts = sim.trajectory.t
       const ys = sim.trajectory[series.key] ?? []
       const t0 = ts[0]
@@ -186,7 +191,7 @@ export default function LivePlot({ sim, clock, family }: { sim: Simulation; cloc
       cancelAnimationFrame(raf)
       ro.disconnect()
     }
-  }, [sim, series, clock, isBars])
+  }, [morph, series, clock, isBars])
 
   if (!series) return null
   return (

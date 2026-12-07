@@ -1,6 +1,7 @@
-import { useEffect, useReducer, useRef } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { Pause, Play, RefreshCw } from 'lucide-react'
 import { BTN_BASE, BTN_OUTLINE, cx } from '../components/ui'
+import { Morph } from '../lib/morph'
 import type { Scene, Simulation } from '../lib/types'
 import type { Clock } from './clock'
 import { aspectFor, describe, draw, duration, type HitBox } from './renderers'
@@ -24,11 +25,23 @@ export default function SimStage({ sim, scene, clock, selected, onSelect }: Prop
   const timeRef = useRef<HTMLSpanElement>(null)
   const isCircuit = scene.family === 'dc_circuit'
   const T = isCircuit ? 0 : duration(sim)
+  // what's on screen eases toward the latest scene and simulation (slider changes animate, never jump)
+  const [simMorph] = useState(() => new Morph(sim))
+  const [sceneMorph] = useState(() => new Morph(scene))
+  const prevT = useRef(T)
 
   useEffect(() => {
+    simMorph.set(sim)
+    sceneMorph.set(scene)
+  }, [sim, scene, simMorph, sceneMorph])
+
+  useEffect(() => {
+    // A finished run stays finished (showing the whole new path); a playing run carries on.
+    const wasAtEnd = !clock.playing && Math.abs(clock.t - prevT.current) < 1e-6
     clock.duration = T
     clock.loop = false
-    if (clock.t > T) clock.t = 0
+    if (wasAtEnd || clock.t > T) clock.t = T
+    prevT.current = T
     force()
   }, [clock, T])
 
@@ -41,28 +54,36 @@ export default function SimStage({ sim, scene, clock, selected, onSelect }: Prop
     let raf = 0
     let w = 0
     let h = 0
-    const resize = () => {
+    // height follows the blended picture, so it grows and shrinks smoothly too
+    const resize = (sc: Scene = sceneMorph.get(), s: Simulation = simMorph.get()) => {
       const r = wrap.getBoundingClientRect()
       const dpr = window.devicePixelRatio || 1
-      w = Math.max(320, Math.floor(r.width))
-      h = Math.round(w * aspectFor(scene, sim, w))
+      const nw = Math.max(320, Math.floor(r.width))
+      const nh = Math.round(nw * aspectFor(sc, s, nw))
+      if (nw === w && nh === h) return
+      w = nw
+      h = nh
       canvas.width = Math.floor(w * dpr)
       canvas.height = Math.floor(h * dpr)
       canvas.style.height = `${h}px`
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
     resize()
-    const ro = new ResizeObserver(resize)
+    const ro = new ResizeObserver(() => resize())
     ro.observe(wrap)
     const loop = (now: number) => {
       clock.tick(now)
-      const done = T === 0 || clock.t >= T - 1e-9
-      hits.current = draw({ ctx, w, h, sim, scene, t: clock.t, wall: clock.wall, selected: selRef.current, targetDone: done })
+      const s = simMorph.get(now)
+      const sc = sceneMorph.get(now)
+      resize(sc, s)
+      const dur = clock.duration
+      const done = dur === 0 || clock.t >= dur - 1e-9
+      hits.current = draw({ ctx, w, h, sim: s, scene: sc, t: clock.t, wall: clock.wall, selected: selRef.current, targetDone: done })
       if (scrubRef.current && document.activeElement !== scrubRef.current) {
         scrubRef.current.value = String(clock.t)
-        scrubRef.current.style.setProperty('--fill', `${T ? (clock.t / T) * 100 : 0}%`)
+        scrubRef.current.style.setProperty('--fill', `${dur ? (clock.t / dur) * 100 : 0}%`)
       }
-      if (timeRef.current) timeRef.current.textContent = `${clock.t.toFixed(2)} / ${T.toFixed(2)} s`
+      if (timeRef.current) timeRef.current.textContent = `${clock.t.toFixed(2)} / ${dur.toFixed(2)} s`
       raf = requestAnimationFrame(loop)
     }
     raf = requestAnimationFrame(loop)
@@ -70,7 +91,7 @@ export default function SimStage({ sim, scene, clock, selected, onSelect }: Prop
       cancelAnimationFrame(raf)
       ro.disconnect()
     }
-  }, [sim, scene, clock, T])
+  }, [clock, simMorph, sceneMorph])
 
   const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect()

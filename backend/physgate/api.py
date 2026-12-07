@@ -42,6 +42,7 @@ class RerunRequest(BaseModel):
     scene: Scene
     edits: dict[str, float] = Field(default_factory=dict)
     parser: dict = Field(default_factory=dict)
+    preview: bool = False  # live updates while a slider is being dragged: not logged
 
 
 def _example_card(e) -> dict:
@@ -101,7 +102,8 @@ async def rerun(req: RerunRequest) -> dict:
     result = await run_in_threadpool(run_gates, req.text.strip(), req.scene, parser_info=req.parser, edits=req.edits)
     total = (time.perf_counter() - t0) * 1000
     result["total_ms"] = round(total, 1)
-    result["request_id"] = store.log("rerun", result, total)
+    if not req.preview:
+        result["request_id"] = store.log("rerun", result, total)
     return result
 
 

@@ -200,27 +200,46 @@ export default function Workbench() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, location.key])
 
-  const rerun = useCallback(async () => {
-    if (!base?.scene) return
-    const current = editsRef.current
-    if (!Object.keys(current).length) {
-      setResult(base)
-      return
+  /** Re-run the gates on the edited scene. `preview` = live update while dragging (throttled, not logged). */
+  const rerun = useCallback(
+    async (preview = false) => {
+      if (!base?.scene) return
+      const current = editsRef.current
+      if (!Object.keys(current).length) {
+        rerunAbort.current?.abort()
+        setResult(base)
+        return
+      }
+      rerunAbort.current?.abort()
+      const ac = new AbortController()
+      rerunAbort.current = ac
+      if (!preview) setRerunning(true)
+      try {
+        const r = await api.rerun(base.text, base.scene, current, base.parser, ac.signal, preview)
+        setResult(r)
+      } catch (e) {
+        if ((e as Error).name !== 'AbortError') setError((e as Error).message)
+      } finally {
+        if (rerunAbort.current === ac) setRerunning(false)
+      }
+    },
+    [base],
+  )
+  const previewTimer = useRef<number | null>(null)
+  const schedulePreview = useCallback(() => {
+    if (previewTimer.current !== null) return
+    previewTimer.current = window.setTimeout(() => {
+      previewTimer.current = null
+      void rerun(true)
+    }, 90)
+  }, [rerun])
+  const commit = useCallback(() => {
+    if (previewTimer.current !== null) {
+      window.clearTimeout(previewTimer.current)
+      previewTimer.current = null
     }
-    rerunAbort.current?.abort()
-    const ac = new AbortController()
-    rerunAbort.current = ac
-    setRerunning(true)
-    try {
-      const r = await api.rerun(base.text, base.scene, current, base.parser, ac.signal)
-      setResult(r)
-      clock.reset()
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') setError((e as Error).message)
-    } finally {
-      if (rerunAbort.current === ac) setRerunning(false)
-    }
-  }, [base, clock])
+    void rerun(false)
+  }, [rerun])
 
   const submit = () => {
     const t = draft.trim()
@@ -348,7 +367,6 @@ export default function Workbench() {
                 )}
                 {result && (
                   <SceneInspector
-                    key={result.request_id}
                     ins={result.inspector}
                     selected={selected}
                     onSelect={setSelected}
@@ -390,12 +408,15 @@ export default function Workbench() {
                         family={base.scene.family}
                         edits={edits}
                         disabled={false}
-                        onChange={(s, v) => setEdits((e) => ({ ...e, [s]: v }))}
-                        onCommit={() => rerun()}
+                        onChange={(s, v) => {
+                          setEdits((e) => ({ ...e, [s]: v }))
+                          schedulePreview()
+                        }}
+                        onCommit={commit}
                         onReset={() => {
+                          rerunAbort.current?.abort()
                           setEdits({})
                           setResult(base)
-                          clock.reset()
                         }}
                       />
                     )}
