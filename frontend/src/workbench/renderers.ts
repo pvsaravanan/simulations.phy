@@ -124,7 +124,27 @@ function knownTag(
   hits.push({ symbol, ...box })
 }
 
+/** Shorten the segment (x0,y0)→(x1,y1) so its tip stays inside the canvas (with padding). */
+function keepInside(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, pad = 8): [number, number] {
+  const t = ctx.getTransform()
+  const W = ctx.canvas.width / (t.a || 1)
+  const H = ctx.canvas.height / (t.d || 1)
+  if (!(W > 0 && H > 0) || x0 < 0 || x0 > W || y0 < 0 || y0 > H) return [x1, y1]
+  let f = 1
+  const dx = x1 - x0
+  const dy = y1 - y0
+  if (x0 + dx > W - pad && dx > 0) f = Math.min(f, (W - pad - x0) / dx)
+  if (x0 + dx < pad && dx < 0) f = Math.min(f, (pad - x0) / dx)
+  if (y0 + dy > H - pad && dy > 0) f = Math.min(f, (H - pad - y0) / dy)
+  if (y0 + dy < pad && dy < 0) f = Math.min(f, (pad - y0) / dy)
+  f = Math.max(0, f)
+  return [x0 + dx * f, y0 + dy * f]
+}
+
 export function arrow(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, color: string, width = 4) {
+  // only for untransformed drawing: rotated/translated contexts keep the arrow as given
+  const tf = ctx.getTransform()
+  if (tf.b === 0 && tf.c === 0 && tf.e === 0 && tf.f === 0) [x1, y1] = keepInside(ctx, x0, y0, x1, y1)
   const dx = x1 - x0
   const dy = y1 - y0
   const len = Math.hypot(dx, dy)

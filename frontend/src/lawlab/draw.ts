@@ -49,8 +49,11 @@ function track(a: LabDraw) {
   const target = a.demo.setup === 's' ? p.s : NaN
   const lo = Math.min(0, ...xs)
   const hi = Math.max(...xs, Number.isFinite(target) ? target : 0, 1e-6)
-  const m = 60
-  const X = (x: number) => m + ((x - lo) / (hi - lo || 1)) * (w - 2 * m)
+  // leave room for the velocity arrow (up to 110 px) on whichever side the cart heads
+  const room = Math.min(120, w * 0.18)
+  const mL = 40 + (run.f.v.some((v) => v < 0) ? room : 20)
+  const mR = 40 + (run.f.v.some((v) => v > 0) ? room : 20)
+  const X = (x: number) => mL + ((x - lo) / (hi - lo || 1)) * (w - mL - mR)
   const yT = h * 0.62
   // track
   ctx.fillStyle = '#e5e7eb'
@@ -62,7 +65,7 @@ function track(a: LabDraw) {
   ctx.lineTo(w, yT + 16)
   ctx.stroke()
   // ticks
-  const step = niceStep((hi - lo) / 8)
+  const step = niceStep((hi - lo) / Math.max(3, Math.min(8, (w - mL - mR) / 70))) // ~70 px between ticks
   ctx.font = `700 11px ${FONT}`
   ctx.fillStyle = '#4b5563'
   ctx.textAlign = 'center'
@@ -92,6 +95,7 @@ function track(a: LabDraw) {
   if (Number.isFinite(target)) flag(target, `s = ${fmt(target)} m`, RED)
   // ghosts at equal time steps
   const dt = niceStep(run.duration / 8)
+  let lastLabel = -Infinity
   for (let k = 1; k * dt < Math.min(t, run.duration) - 1e-9; k++) {
     const g = frameAt(run, k * dt)
     ctx.globalAlpha = 0.28
@@ -100,7 +104,10 @@ function track(a: LabDraw) {
     ctx.fillStyle = '#374151'
     ctx.font = `700 10px ${FONT}`
     ctx.textAlign = 'center'
-    ctx.fillText(`${fmt(k * dt, 3)} s`, X(g.x), yT + 52)
+    if (Math.abs(X(g.x) - lastLabel) > 34) {
+      ctx.fillText(`${fmt(k * dt, 3)} s`, X(g.x), yT + 52)
+      lastLabel = X(g.x)
+    }
   }
   // cart
   box(ctx, X(fr.x), yT - 6, 44, 28, BLUE)
@@ -320,8 +327,9 @@ function collision(a: LabDraw) {
   const { m1, m2 } = run.extra
   const lo = Math.min(...run.f.x1) - CART_LEN
   const hi = Math.max(...run.f.x2) + CART_LEN
-  const s = (w - 80) / (hi - lo)
-  const X = (x: number) => 40 + (x - lo) * s
+  const vArrow = Math.min(w * 0.18, Math.max(...run.f.v1.map(Math.abs), ...run.f.v2.map(Math.abs)) * 14 + 16)
+  const s = (w - 80 - 2 * vArrow) / (hi - lo)
+  const X = (x: number) => 40 + vArrow + (x - lo) * s
   const yG = h * 0.66
   ctx.fillStyle = '#e5e7eb'
   ctx.fillRect(0, yG, w, h - yG)
