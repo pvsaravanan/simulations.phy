@@ -1,0 +1,30 @@
+[project]
+name = "physgate"
+version = "0.1.0"
+description = "PhysGate: typed physics problems to checked, interactive simulations"
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=2.17.0",
+    "fastapi>=0.165.2",
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+    "scipy>=1.18.1",
+    "sympy>=1.14.0",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]

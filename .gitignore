@@ -1,0 +1,20 @@
+# Claude Code local state (session history, settings)
+.claude/
+**/.claude/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+backend/physgate.db
+*.db
+
+# Node
+node_modules/
+dist/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
